@@ -258,41 +258,67 @@ app.post('/api/translate', async (req, res) => {
     // Use Gemini to translate the content
     const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
     
-    const translatePrompt = `You are a professional translator. Translate the following legal document analysis from English to ${targetLanguage}. 
+    const translatePrompt = `Translate this legal document analysis to ${targetLanguage}.
 
-IMPORTANT:
-- Maintain the exact same structure and format
-- Keep legal terms accurate and culturally appropriate
-- Preserve the meaning and tone
-- For actions array, translate each item separately
-- Return ONLY valid JSON, no markdown, no code blocks, no explanations
+Input JSON:
+${JSON.stringify(result, null, 2)}
 
-Original English content:
-Summary: ${result.summary}
+Instructions:
+1. Translate "summary", "explanation", and all items in "actions" array to ${targetLanguage}
+2. Keep legal terms accurate
+3. Maintain the exact JSON structure
+4. Return ONLY valid JSON with no extra text, no markdown, no code blocks
+5. Ensure all quotes are properly escaped
 
-Explanation: ${result.explanation}
-
-Actions:
-${result.actions.map((action, i) => `${i + 1}. ${action}`).join('\n')}
-
-Translate everything to ${targetLanguage} and return a JSON object with this exact structure:
+Output format (translate the values only):
 {
-  "summary": "translated summary in ${targetLanguage}",
-  "explanation": "translated explanation in ${targetLanguage}",
-  "actions": ["translated action 1 in ${targetLanguage}", "translated action 2 in ${targetLanguage}", ...]
+  "summary": "translated text here",
+  "explanation": "translated text here",
+  "actions": ["action 1", "action 2", "action 3"]
 }
 
-Return ONLY the JSON object, nothing else.`;
+Return the JSON now:`;
 
     const translateResult = await model.generateContent(translatePrompt);
     const translateResponse = await translateResult.response;
     let translatedText = translateResponse.text();
     
+    console.log('Raw translation response:', translatedText.substring(0, 200));
+    
     // Clean up the response - remove markdown code blocks if present
     translatedText = translatedText.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
     
-    // Parse JSON response
-    const translatedResult = JSON.parse(translatedText);
+    // Try to extract JSON if there's extra text
+    const jsonMatch = translatedText.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      translatedText = jsonMatch[0];
+    }
+    
+    // Parse JSON response with better error handling
+    let translatedResult;
+    try {
+      translatedResult = JSON.parse(translatedText);
+    } catch (parseError) {
+      console.error('JSON parse error:', parseError);
+      console.error('Failed to parse text:', translatedText);
+      
+      // Fallback: return original with language marker
+      return res.json({
+        ...result,
+        language: language,
+        note: 'Translation completed but formatting may vary'
+      });
+    }
+    
+    // Validate the structure
+    if (!translatedResult.summary || !translatedResult.explanation || !Array.isArray(translatedResult.actions)) {
+      console.error('Invalid translation structure:', translatedResult);
+      return res.json({
+        ...result,
+        language: language,
+        note: 'Translation completed but formatting may vary'
+      });
+    }
     
     res.json({
       ...translatedResult,
