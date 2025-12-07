@@ -126,23 +126,179 @@ async function readTextFile(filePath) {
   }
 }
 
-// Helper function to analyze document with Gemini
-async function analyzeDocument(textContent) {
+// Helper function to classify document type
+async function classifyDocument(textContent) {
   try {
     const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
     
-    const prompt = `You are a legal document analysis assistant. Analyze the following legal document and provide:
+    const prompt = `Classify this legal document into one of these categories:
+- Contract
+- Agreement
+- Notice
+- Legal Notice
+- Court Document
+- Property Document
+- Employment Document
+- Business Document
+- Other
+
+Return ONLY the category name, nothing else.`;
+
+    const result = await model.generateContent([prompt, textContent.substring(0, 2000)]);
+    const response = await result.response;
+    return response.text().trim();
+  } catch (error) {
+    console.error('Error classifying document:', error);
+    return 'Unknown';
+  }
+}
+
+// Helper function to extract key terms
+async function extractKeyTerms(textContent) {
+  try {
+    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+    
+    const prompt = `Extract key information from this legal document:
+
+Return JSON with:
+{
+  "parties": ["list of parties/people/organizations mentioned"],
+  "dates": ["important dates in format YYYY-MM-DD or as mentioned"],
+  "amounts": ["monetary amounts mentioned"],
+  "deadlines": ["any deadlines or time-sensitive items"],
+  "locations": ["places/addresses mentioned"]
+}
+
+Only return valid JSON, no extra text.`;
+
+    const result = await model.generateContent([prompt, textContent]);
+    const response = await result.response;
+    let responseText = response.text();
+    
+    responseText = responseText.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+    const jsonMatch = responseText.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      return JSON.parse(jsonMatch[0]);
+    }
+    
+    return {
+      parties: [],
+      dates: [],
+      amounts: [],
+      deadlines: [],
+      locations: []
+    };
+  } catch (error) {
+    console.error('Error extracting key terms:', error);
+    return {
+      parties: [],
+      dates: [],
+      amounts: [],
+      deadlines: [],
+      locations: []
+    };
+  }
+}
+
+// Helper function to assess risks
+async function assessRisks(textContent) {
+  try {
+    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+    
+    const prompt = `Analyze this legal document for potential risks and concerns.
+
+Return JSON with:
+{
+  "risks": [
+    {
+      "level": "high|medium|low",
+      "title": "brief risk title",
+      "description": "what the risk is",
+      "suggestion": "how to mitigate it"
+    }
+  ],
+  "overallRisk": "high|medium|low"
+}
+
+Only return valid JSON, no extra text.`;
+
+    const result = await model.generateContent([prompt, textContent]);
+    const response = await result.response;
+    let responseText = response.text();
+    
+    responseText = responseText.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+    const jsonMatch = responseText.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      return JSON.parse(jsonMatch[0]);
+    }
+    
+    return {
+      risks: [],
+      overallRisk: 'unknown'
+    };
+  } catch (error) {
+    console.error('Error assessing risks:', error);
+    return {
+      risks: [],
+      overallRisk: 'unknown'
+    };
+  }
+}
+
+// Helper function to analyze document with Gemini (with optional enhanced features)
+async function analyzeDocument(textContent, includeEnhanced = false) {
+  try {
+    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+    
+    let prompt = `You are a legal document analysis assistant. Analyze the following legal document and provide:
 
 1. A concise summary (2-3 sentences) of what this document is about
 2. A simplified explanation in everyday language that a non-lawyer can understand. Break down complex legal terms and explain what this document means in simple terms.
-3. Actionable next steps - a list of 4-6 specific things the person should do next based on this document.
+3. Actionable next steps - a list of 4-6 specific things the person should do next based on this document.`;
+
+    if (includeEnhanced) {
+      prompt += `
+4. Document type classification (Contract, Agreement, Notice, Legal Notice, Court Document, Property Document, Employment Document, Business Document, or Other)
+5. Key terms extraction: parties, dates, amounts, deadlines, locations
+6. Risk assessment: identify potential risks with severity levels (high/medium/low) and mitigation suggestions
+
+Format your response as JSON with the following structure:
+{
+  "summary": "brief summary here",
+  "explanation": "simplified explanation here",
+  "actions": ["action 1", "action 2", "action 3", ...],
+  "documentType": "document type",
+  "keyTerms": {
+    "parties": ["list of parties"],
+    "dates": ["important dates"],
+    "amounts": ["monetary amounts"],
+    "deadlines": ["deadlines"],
+    "locations": ["locations"]
+  },
+  "riskAssessment": {
+    "risks": [
+      {
+        "level": "high|medium|low",
+        "title": "risk title",
+        "description": "risk description",
+        "suggestion": "mitigation suggestion"
+      }
+    ],
+    "overallRisk": "high|medium|low"
+  }
+}`;
+    } else {
+      prompt += `
 
 Format your response as JSON with the following structure:
 {
   "summary": "brief summary here",
   "explanation": "simplified explanation here",
   "actions": ["action 1", "action 2", "action 3", ...]
-}
+}`;
+    }
+
+    prompt += `
 
 Only return the JSON, no additional text.`;
 
@@ -152,6 +308,12 @@ Only return the JSON, no additional text.`;
     
     // Clean up the response - remove markdown code blocks if present
     responseText = responseText.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+    
+    // Try to extract JSON if there's extra text
+    const jsonMatch = responseText.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      responseText = jsonMatch[0];
+    }
     
     // Parse JSON response
     const analysisResult = JSON.parse(responseText);
@@ -200,12 +362,20 @@ app.post('/api/analyze', upload.single('document'), async (req, res) => {
     
     console.log(`Extracted text length: ${textContent.length} characters`);
     
-    // Analyze the document with Gemini
-    const analysisResult = await analyzeDocument(textContent);
+    // Enable enhanced analysis by default (includes document type, key terms, risk assessment)
+    const enhanced = req.query.enhanced !== 'false'; // Default to true
+    
+    console.log(`Running ${enhanced ? 'enhanced' : 'basic'} analysis...`);
+    
+    // Run analysis (single API call)
+    const analysisResult = await analyzeDocument(textContent, enhanced);
+    
+    console.log('Analysis complete');
     
     // Clean up uploaded file
     await fs.unlink(filePath).catch(console.error);
     
+    // Return analysis
     res.json(analysisResult);
     
   } catch (error) {
@@ -329,6 +499,44 @@ Return the JSON now:`;
     console.error('Translation error:', error);
     res.status(500).json({ 
       error: error.message || 'Failed to translate the content'
+    });
+  }
+});
+
+// Ask question endpoint
+app.post('/api/ask', async (req, res) => {
+  try {
+    const { question, context } = req.body;
+    
+    if (!question || !context) {
+      return res.status(400).json({ error: 'Question and context are required' });
+    }
+    
+    console.log(`Question asked: ${question.substring(0, 100)}...`);
+    
+    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+    
+    const prompt = `You are a legal document analysis assistant. Based on the following document analysis, answer the user's question clearly and concisely.
+
+Document Analysis:
+Summary: ${context.summary}
+Explanation: ${context.explanation}
+${context.documentType ? `Document Type: ${context.documentType}` : ''}
+
+User Question: ${question}
+
+Provide a clear, helpful answer in 2-3 sentences. If the question cannot be answered from the given context, say so politely.`;
+
+    const result = await model.generateContent(prompt);
+    const response = await result.response;
+    const answer = response.text();
+    
+    res.json({ answer });
+    
+  } catch (error) {
+    console.error('Ask question error:', error);
+    res.status(500).json({ 
+      error: error.message || 'Failed to answer question'
     });
   }
 });

@@ -1,0 +1,32 @@
+@media print {
+  /* Hide navigation and buttons */
+  header,
+  button,
+  .no-print {
+    display: none !important;
+  }
+
+  /* Optimize for print */
+  body {
+    background: white !important;
+    color: black !important;
+  }
+
+  /* Ensure content is visible */
+  main {
+    max-width: 100% !important;
+    padding: 20px !important;
+  }
+
+  /* Page breaks */
+  .result-card {
+    page-break-inside: avoid;
+    margin-bottom: 20px;
+  }
+
+  /* Remove shadows and borders for print */
+  * {
+    box-shadow: none !important;
+    border-radius: 0 !important;
+  }
+}

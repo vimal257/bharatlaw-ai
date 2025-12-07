@@ -4,10 +4,33 @@ import axios from 'axios';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
 
+export interface Risk {
+  level: 'high' | 'medium' | 'low';
+  title: string;
+  description: string;
+  suggestion: string;
+}
+
+export interface KeyTerms {
+  parties: string[];
+  dates: string[];
+  amounts: string[];
+  deadlines: string[];
+  locations: string[];
+}
+
+export interface RiskAssessment {
+  risks: Risk[];
+  overallRisk: 'high' | 'medium' | 'low' | 'unknown';
+}
+
 export interface AnalysisResult {
   summary: string;
   explanation: string;
   actions: string[];
+  documentType?: string;
+  keyTerms?: KeyTerms;
+  riskAssessment?: RiskAssessment;
 }
 
 export interface TranslatedResult {
@@ -15,6 +38,9 @@ export interface TranslatedResult {
   explanation: string;
   actions: string[];
   language: string;
+  documentType?: string;
+  keyTerms?: KeyTerms;
+  riskAssessment?: RiskAssessment;
 }
 
 /**
@@ -131,6 +157,48 @@ export const translateResults = async (
       }
     } else {
       throw new Error('An unexpected error occurred during translation');
+    }
+  }
+};
+
+/**
+ * Ask a question about the analyzed document
+ * @param question - The question to ask
+ * @param documentContext - The document analysis context
+ * @returns Promise with the answer
+ */
+export const askQuestion = async (
+  question: string,
+  documentContext: AnalysisResult
+): Promise<string> => {
+  try {
+    const response = await axios.post<{ answer: string }>(
+      `${API_BASE_URL}/api/ask`,
+      {
+        question,
+        context: documentContext
+      },
+      {
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        timeout: 30000,
+      }
+    );
+
+    return response.data.answer;
+  } catch (error) {
+    if (axios.isAxiosError(error)) {
+      if (error.response) {
+        const message = error.response.data?.error || 'Failed to get answer';
+        throw new Error(message);
+      } else if (error.request) {
+        throw new Error('Unable to connect to the server.');
+      } else {
+        throw new Error(error.message || 'An error occurred');
+      }
+    } else {
+      throw new Error('An unexpected error occurred');
     }
   }
 };

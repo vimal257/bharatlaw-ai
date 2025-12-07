@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Telugu Voice Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            margin-bottom: 20px;
+        }
+        button {
+            background: #10b981;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 10px 5px;
+        }
+        button:hover {
+            background: #059669;
+        }
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .info {
+            background: #e0f2fe;
+            border-left: 4px solid #0284c7;
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 4px;
+        }
+        .voice-list {
+            background: #f9fafb;
+            padding: 15px;
+            border-radius: 6px;
+            margin: 20px 0;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        .voice-item {
+            padding: 8px;
+            margin: 5px 0;
+            background: white;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        .telugu {
+            background: #dcfce7;
+            border-left: 3px solid #10b981;
+        }
+        .status {
+            margin: 15px 0;
+            padding: 10px;
+            border-radius: 6px;
+            font-weight: bold;
+        }
+        .success {
+            background: #dcfce7;
+            color: #166534;
+        }
+        .error {
+            background: #fee2e2;
+            color: #991b1b;
+        }
+        .warning {
+            background: #fef3c7;
+            color: #92400e;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔊 Telugu Voice Test for BharatLaw AI</h1>
+        
+        <div class="info">
+            <strong>Purpose:</strong> This page helps you test if Telugu Text-to-Speech is working on your system.
+        </div>
+
+        <div id="status"></div>
+
+        <h2>Quick Tests</h2>
+        <button onclick="testEnglish()">Test English Voice</button>
+        <button onclick="testTelugu()">Test Telugu Voice</button>
+        <button onclick="testTeluguText()">Test Telugu Text (నమస్కారం)</button>
+        <button onclick="listVoices()">List All Voices</button>
+
+        <h2>Available Voices</h2>
+        <div id="voiceList" class="voice-list">
+            <p>Click "List All Voices" to see available voices...</p>
+        </div>
+
+        <h2>Installation Instructions</h2>
+        <div class="info">
+            <p><strong>If Telugu voice is not available:</strong></p>
+            <ol>
+                <li>Open Windows Settings (Win + I)</li>
+                <li>Go to Time & Language → Language & Region</li>
+                <li>Click "Add a language" and search for "Telugu"</li>
+                <li>Select "Telugu (India)" and click Next</li>
+                <li><strong>Important:</strong> Check "Text-to-speech" option</li>
+                <li>Click Install and wait for download</li>
+                <li>Restart your browser</li>
+            </ol>
+        </div>
+    </div>
+
+    <script>
+        let voices = [];
+
+        // Load voices
+        function loadVoices() {
+            voices = speechSynthesis.getVoices();
+            console.log('Loaded voices:', voices);
+        }
+
+        // Load voices on page load
+        loadVoices();
+        if (speechSynthesis.onvoiceschanged !== undefined) {
+            speechSynthesis.onvoiceschanged = loadVoices;
+        }
+
+        function showStatus(message, type = 'success') {
+            const statusDiv = document.getElementById('status');
+            statusDiv.className = `status ${type}`;
+            statusDiv.textContent = message;
+        }
+
+        function testEnglish() {
+            const utterance = new SpeechSynthesisUtterance('Hello! This is a test of English voice.');
+            const voice = voices.find(v => v.lang.startsWith('en') && v.name.includes('Microsoft'));
+            if (voice) {
+                utterance.voice = voice;
+                showStatus(`✅ Speaking with: ${voice.name}`, 'success');
+            } else {
+                showStatus('⚠️ No Microsoft English voice found, using default', 'warning');
+            }
+            utterance.lang = 'en-US';
+            speechSynthesis.speak(utterance);
+        }
+
+        function testTelugu() {
+            const teluguVoices = voices.filter(v => v.lang.includes('te'));
+            
+            if (teluguVoices.length === 0) {
+                showStatus('❌ No Telugu voice found! Please install Telugu language pack.', 'error');
+                return;
+            }
+
+            const voice = teluguVoices.find(v => v.name.includes('Microsoft')) || teluguVoices[0];
+            showStatus(`✅ Found Telugu voice: ${voice.name}`, 'success');
+
+            const utterance = new SpeechSynthesisUtterance('This is a test.');
+            utterance.voice = voice;
+            utterance.lang = 'te-IN';
+            
+            utterance.onstart = () => console.log('Speech started');
+            utterance.onend = () => console.log('Speech ended');
+            utterance.onerror = (e) => {
+                console.error('Speech error:', e);
+                showStatus(`❌ Speech error: ${e.error}`, 'error');
+            };
+
+            speechSynthesis.speak(utterance);
+        }
+
+        function testTeluguText() {
+            const teluguVoices = voices.filter(v => v.lang.includes('te'));
+            
+            if (teluguVoices.length === 0) {
+                showStatus('❌ No Telugu voice found! Please install Telugu language pack.', 'error');
+                return;
+            }
+
+            const voice = teluguVoices.find(v => v.name.includes('Microsoft')) || teluguVoices[0];
+            showStatus(`✅ Speaking Telugu text with: ${voice.name}`, 'success');
+
+            const utterance = new SpeechSynthesisUtterance('నమస్కారం. ఇది తెలుగు వాయిస్ పరీక్ష.');
+            utterance.voice = voice;
+            utterance.lang = 'te-IN';
+            utterance.rate = 0.9;
+            
+            utterance.onstart = () => console.log('Telugu speech started');
+            utterance.onend = () => console.log('Telugu speech ended');
+            utterance.onerror = (e) => {
+                console.error('Telugu speech error:', e);
+                showStatus(`❌ Speech error: ${e.error}`, 'error');
+            };
+
+            speechSynthesis.speak(utterance);
+        }
+
+        function listVoices() {
+            const voiceListDiv = document.getElementById('voiceList');
+            voiceListDiv.innerHTML = '';
+
+            if (voices.length === 0) {
+                voiceListDiv.innerHTML = '<p>No voices found. Try refreshing the page.</p>';
+                return;
+            }
+
+            const teluguVoices = voices.filter(v => v.lang.includes('te'));
+            const otherVoices = voices.filter(v => !v.lang.includes('te'));
+
+            if (teluguVoices.length > 0) {
+                showStatus(`✅ Found ${teluguVoices.length} Telugu voice(s)!`, 'success');
+                voiceListDiv.innerHTML += '<h3 style="color: #10b981;">Telugu Voices:</h3>';
+                teluguVoices.forEach(voice => {
+                    const div = document.createElement('div');
+                    div.className = 'voice-item telugu';
+                    div.textContent = `${voice.name} (${voice.lang})`;
+                    voiceListDiv.appendChild(div);
+                });
+            } else {
+                showStatus('⚠️ No Telugu voices found. Please install Telugu language pack.', 'warning');
+            }
+
+            voiceListDiv.innerHTML += '<h3 style="margin-top: 20px;">Other Voices:</h3>';
+            otherVoices.forEach(voice => {
+                const div = document.createElement('div');
+                div.className = 'voice-item';
+                div.textContent = `${voice.name} (${voice.lang})`;
+                voiceListDiv.appendChild(div);
+            });
+
+            console.log('All voices:', voices);
+        }
+    </script>
+</body>
+</html>
